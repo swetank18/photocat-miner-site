@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Photocatalysis figure reader</title>
+<meta name="description" content="A descriptor dataset for photocatalytic hydrogen evolution, with values read from published figures and checked against the authors' source data.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700&family=Red+Hat+Text:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="band"><div class="wrap">
+  <nav class="nav" aria-label="Pages"><a href="index.html">Figure reader</a><a href="results.html" aria-current="page">Accuracy and dataset</a></nav>
+  <h1>Values read from photocatalysis figures match the authors' own data to within 5% four times in five</h1>
+  <p class="lede">A descriptor dataset for photocatalytic H₂ evolution, built by mining papers and reading their plots. Each value read from a figure was checked against the numbers the authors published behind it (Nature Communications “Source Data” files).</p>
+  <a class="cta" href="index.html">See the graphs and the data extracted from them →</a>
+  <div class="certs" id="certs"></div>
+</div></header>
+
+<main>
+<section class="band"><div class="wrap">
+  <div class="panel">
+    <h2>Accuracy by quantity</h2>
+    <p class="sub">Share of direct readings within 5% of the source data, with the median relative error. Rows with fewer than five values are greyed. <sup>†</sup>Scored against the value the authors state, see below.</p>
+    <div class="rows" id="acc"></div>
+  </div>
+
+  <div class="panel">
+    <h2>Read value against the authors' value</h2>
+    <p class="sub">Each point is one reading from a figure; points on the diagonal are exact. Hover or tap a point for the sample and figure.</p>
+    <div class="controls">
+      <label for="q">Quantity&nbsp;</label><select id="q"></select>
+      <div class="legend"><span><i class="key in"></i>Within 5%</span><span><i class="key out"></i>More than 5% off</span></div>
+    </div>
+    <div class="fig" id="parity"><svg id="psvg" role="img" aria-label="Parity plot of read values against source values"></svg><div class="tip" id="tip"></div></div>
+    <p class="note" id="pnote"></p>
+  </div>
+
+  <div class="grid2">
+    <div class="panel cov">
+      <h2>What the dataset holds</h2>
+      <p class="sub" id="covsub"></p>
+      <div class="legend" style="margin-top:10px"><span><i class="key sq t"></i>From the text</span><span><i class="key sq f"></i>Read from a figure</span></div>
+      <div class="rows" id="cov"></div>
+    </div>
+    <div class="panel">
+      <h2>Where the reader is weak</h2>
+      <p><b>Photocurrent plateaus and surface photovoltage</b> are the weakest direct readings: about half land within 5%. Plateau heights on noisy on/off traces are read less consistently than peaks or bars.</p>
+      <p><b>Small values on tall axes</b> cause the largest single errors: a bar of 0.15 read as 1.0 is a small slip in axis terms but a large relative one.</p>
+      <p><b>Printed numbers</b> on figures agree with the source data <span id="printed"></span>.</p>
+      <p><b>Flat-band potentials<sup>†</sup></b> come from a tangent the authors draw by hand, and the source data holds only the curve. A standard tangent fit on the authors' own data lands a median <span id="audit"></span> from the value they report, so these readings are scored against the stated value (quoted from each paper's text). Re-deriving the intercept from a read curve, especially after pixel refinement, is not reliable.</p>
+      <p class="note">Curve-derived quantities (band gap from a Tauc fit, rates from time courses) are computed with the same code on the read curve and on the source data, so the comparison isolates the reading.</p>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Samples</h2>
+    <p class="sub">Every sample with at least one descriptor. Values marked <span class="tag" style="margin:0">fig</span> were read from a figure; the rest come from the paper's text, with a quoted passage kept as evidence.</p>
+    <div class="controls">
+      <input type="search" id="s" placeholder="Search sample, material or paper" aria-label="Search samples" style="flex:1 1 260px">
+      <select id="p" aria-label="Filter by paper"><option value="">All papers</option></select>
+      <span class="sub" id="count"></span>
+    </div>
+    <div class="scroll"><table id="t"><thead></thead><tbody></tbody></table></div>
+    <div class="dl" style="margin-top:18px">
+      <a href="data/samples.csv" download>samples.csv</a>
+      <a href="data/evidence.csv" download>evidence.csv (quotes)</a>
+      <a href="data/figure_eval.csv" download>figure_eval.csv (every comparison)</a>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>How it was built</h2>
+    <p><b>Discovery and screening.</b> Papers on photocatalytic H₂ evolution were found through OpenAlex and screened for relevance with rules and a text classifier: <span id="funnel"></span>.</p>
+    <p><b>Text extraction.</b> Claude extracts sample-level values with reaction conditions (cocatalyst, sacrificial agent, light source). A value is kept only if the quoted sentence it came from is found in the paper.</p>
+    <p><b>Figure reading.</b> Figures are cut from the PDFs; a vision model reads axes, bars, points and curves, and descriptors such as band gaps, rates and PL peaks are derived from the curves.</p>
+    <p><b>Checking.</b> Where authors publish source data, every reading is matched to the true value by figure, panel, sample and condition, and scored by relative and axis-relative error.</p>
+  </div>
+</div></section>
+</main>
+
+<footer class="band" style="padding-top:0"><div class="wrap" id="foot"></div></footer>
+
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pct = (v, d = 0) => (v * 100).toFixed(d) + '%';
+const fmt = v => { const a = Math.abs(v); return a === 0 ? '0' : a >= 1000 ? v.toLocaleString('en', {maximumFractionDigits: 0}) : a >= 10 ? +v.toFixed(1) + '' : +v.toPrecision(3) + ''; };
+const QLAB = {};
+
+Promise.all(['accuracy', 'samples', 'meta'].map(n => fetch(`data/${n}.json`).then(r => r.json()))).then(([acc, sam, meta]) => {
+  acc.by_quantity.forEach(b => QLAB[b.quantity] = b.label);
+  $('#certs').innerHTML = [
+    [pct(acc.within5), `of ${acc.n_values} figure readings within 5% of the authors' values`],
+    [pct(acc.median_rel, 1), 'median relative error'],
+    [acc.n_papers, 'papers with published source data used as the answer key'],
+    [sam.n_samples, `samples from ${sam.papers.length} papers in the dataset`],
+  ].map(([b, l]) => `<div class="cert"><div class="big">${esc(b)}</div><div class="lab">${esc(l)}</div></div>`).join('');
+
+  $('#acc').innerHTML = `<div class="row head"><span>Quantity</span><span class="bar">Within 5%</span><span class="num">Values</span><span class="num">Median error</span></div>` +
+    acc.by_quantity.map(b => {
+      const w = pct(b.within5);
+      return `<div class="row${b.n < 5 ? ' few' : ''}"><span>${esc(b.label)}${b.stated ? '<sup>†</sup>' : ''}</span>
+        <div class="track${b.within5 > 0.82 ? ' wide' : ''}" style="--w:${w}"><div class="fill" style="width:${w}"></div><span class="pct">${w}</span></div>
+        <span class="num">${b.n}</span><span class="num">${pct(b.median_rel, 1)}</span></div>`;
+    }).join('');
+  $('#printed').textContent = `in ${pct(acc.printed.within5)} of ${acc.printed.n} cases (within 5%)`;
+  $('#audit').textContent = `${pct(acc.stated_audit.median_rel)} (up to ${pct(acc.stated_audit.max_rel)})`;
+
+  // ---- parity plot
+  const qs = [...new Set(acc.points.map(p => p.q))].sort((a, b) => (QLAB[a] || a).localeCompare(QLAB[b] || b));
+  $('#q').innerHTML = `<option value="">All quantities (log scale)</option>` + qs.map(q => `<option value="${esc(q)}">${esc(QLAB[q] || q)}</option>`).join('');
+  const svg = $('#psvg'), tip = $('#tip'), box = $('#parity');
+  const draw = () => {
+    const q = $('#q').value;
+    let pts = acc.points.filter(p => !q || p.q === q);
+    const all = pts.length;
+    const log = !q || pts.every(p => p.v > 0 && p.t > 0);
+    if (log) pts = pts.filter(p => p.v > 0 && p.t > 0);
+    $('#pnote').textContent = all - pts.length ? `${all - pts.length} readings with zero or negative values are not shown on the log scale; pick their quantity to see them.` : '';
+    const W = svg.clientWidth, H = svg.clientHeight, narrow = W < 520;
+    const m = {l: narrow ? 44 : 64, r: 12, t: 10, b: narrow ? 40 : 48};
+    const vals = pts.flatMap(p => [p.v, p.t]);
+    let lo = Math.min(...vals), hi = Math.max(...vals);
+    const T = log ? Math.log10 : x => x;
+    if (log) { lo = 10 ** Math.floor(Math.log10(lo)); hi = 10 ** Math.ceil(Math.log10(hi)); }
+    else { const pad = (hi - lo) * 0.08 || 1; lo -= pad; hi += pad; }
+    const X = v => m.l + (T(v) - T(lo)) / (T(hi) - T(lo)) * (W - m.l - m.r);
+    const Y = v => H - m.b - (T(v) - T(lo)) / (T(hi) - T(lo)) * (H - m.t - m.b);
+    let ticks = [];
+    if (log) { for (let e = Math.log10(lo); e <= Math.log10(hi); e++) ticks.push(10 ** e); if (narrow && ticks.length > 5) ticks = ticks.filter((_, i) => i % 2 === 0); }
+    else { const n = narrow ? 4 : 6, st = (hi - lo) / n, p10 = 10 ** Math.floor(Math.log10(st)), s = [1, 2, 5, 10].map(k => k * p10).find(k => k >= st); for (let v = Math.ceil(lo / s) * s; v <= hi; v += s) ticks.push(+v.toPrecision(6)); }
+    const tl = v => log ? (v >= 1e4 || v < 1e-2 ? `1e${Math.round(Math.log10(v))}` : fmt(v)) : fmt(v);
+    const grid = ticks.map(v => `<line x1="${X(v)}" x2="${X(v)}" y1="${m.t}" y2="${H - m.b}" stroke="var(--grid)"/><line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)"/>
+      <text x="${X(v)}" y="${H - m.b + 18}" text-anchor="middle" font-size="12" fill="var(--muted)">${tl(v)}</text>
+      <text x="${m.l - 8}" y="${Y(v) + 4}" text-anchor="end" font-size="12" fill="var(--muted)">${tl(v)}</text>`).join('');
+    const band = log ? `<path d="M${X(lo)},${Y(lo * 1.05)} L${X(hi / 1.05)},${Y(hi)} L${X(hi)},${Y(hi)} L${X(hi)},${Y(hi / 1.05)} L${X(lo * 1.05)},${Y(lo)} L${X(lo)},${Y(lo)}Z" fill="var(--s1)" opacity=".08"/>` : '';
+    const dots = pts.map((p, i) => {
+      const ok = p.e < 0.05, cx = X(p.t), cy = Y(p.v);
+      return ok ? `<circle cx="${cx}" cy="${cy}" r="4.5" fill="var(--s1)" stroke="var(--panel)" stroke-width="2" data-i="${i}"/>`
+                : `<circle cx="${cx}" cy="${cy}" r="5" fill="var(--panel)" stroke="var(--result)" stroke-width="2.5" data-i="${i}"/>`;
+    }).join('');
+    svg.innerHTML = `${grid}${band}<line x1="${X(lo)}" y1="${Y(lo)}" x2="${X(hi)}" y2="${Y(hi)}" stroke="var(--muted)" stroke-dasharray="4 4"/>
+      <text x="${(m.l + W - m.r) / 2}" y="${H - 6}" text-anchor="middle" font-size="13" fill="var(--muted)">Authors' source-data value</text>
+      <text transform="translate(14 ${(m.t + H - m.b) / 2}) rotate(-90)" text-anchor="middle" font-size="13" fill="var(--muted)">Value read from the figure</text>
+      ${dots}<g id="hit">${pts.map((p, i) => `<circle cx="${X(p.t)}" cy="${Y(p.v)}" r="11" fill="transparent" data-i="${i}"/>`).join('')}</g>`;
+    const show = e => {
+      const c = e.target.closest('[data-i]'); if (!c || !c.closest('#hit')) { tip.style.opacity = 0; return; }
+      const p = pts[+c.dataset.i], r = box.getBoundingClientRect(), cx = +c.getAttribute('cx'), cy = +c.getAttribute('cy');
+      tip.innerHTML = `<b>${esc(p.sample)}</b> · ${esc(QLAB[p.q] || p.q)}<br>Read ${esc(fmt(p.v))}, source ${esc(fmt(p.t))} (${esc(pct(p.e, 1))} off)<br><span class="sub">${esc(p.fig)} · ${esc(p.m.replace(/_/g, ' '))}<br>${esc(p.doi)}</span>`;
+      tip.style.opacity = 1;
+      const tw = tip.offsetWidth, th = tip.offsetHeight;
+      tip.style.left = Math.min(Math.max(cx + 14, 0), r.width - tw) + 'px';
+      tip.style.top = (cy - th - 12 < 0 ? cy + 14 : cy - th - 12) + 'px';
+    };
+    svg.onpointermove = show; svg.onpointerdown = show; svg.onpointerleave = () => tip.style.opacity = 0;
+  };
+  const ro = new ResizeObserver(draw); ro.observe(svg);
+  $('#q').addEventListener('change', draw);
+
+  // ---- coverage
+  const maxF = Math.max(...sam.coverage.map(c => c.filled));
+  $('#covsub').textContent = `${sam.n_samples} samples from ${sam.papers.length} papers. Count of samples with each descriptor.`;
+  $('#cov').innerHTML = sam.coverage.map(c => {
+    const t = c.filled - c.from_figure, sc = v => (v / maxF * 100).toFixed(2) + '%';
+    return `<div class="row"><span>${esc(c.label)}</span><div class="stackbar" title="${t} from text, ${c.from_figure} from figures">${t ? `<span class="t" style="width:${sc(t)}"></span>` : ''}${c.from_figure ? `<span class="f" style="width:${sc(c.from_figure)}"></span>` : ''}</div><span class="num">${c.filled}</span></div>`;
+  }).join('');
+
+  // ---- table
+  const titles = Object.fromEntries(sam.papers.map(p => [p.doi, p.title]));
+  const short = t => t.length > 60 ? t.slice(0, 57).trimEnd() + '…' : t;
+  $('#p').innerHTML += sam.papers.map(p => `<option value="${esc(p.doi)}">${esc(short(p.title || p.doi))}</option>`).join('');
+  const shown = sam.descriptors.filter(d => sam.rows.some(r => d.col in r.values));
+  $('#t thead').innerHTML = `<tr><th>Sample</th><th>Paper</th>${shown.map(d => `<th class="n">${esc(d.label)}<br><span style="font-weight:400">${esc(d.unit)}</span></th>`).join('')}<th>Cocatalyst</th><th>Sacrificial agent</th></tr>`;
+  const render = () => {
+    const s = $('#s').value.trim().toLowerCase(), p = $('#p').value;
+    const rows = sam.rows.filter(r => (!p || r.doi === p) && (!s || `${r.sample} ${titles[r.doi]} ${r.doi} ${Object.values(r.conditions).join(' ')}`.toLowerCase().includes(s)));
+    $('#count').textContent = `${rows.length} of ${sam.rows.length} samples`;
+    $('#t tbody').innerHTML = rows.length ? rows.map(r => `<tr><td>${esc(r.sample)}</td>
+      <td class="paper"><a href="https://doi.org/${esc(r.doi)}" rel="noopener">${esc(short(titles[r.doi] || r.doi))}</a></td>
+      ${shown.map(d => d.col in r.values ? `<td class="n">${esc(fmt(r.values[d.col]))}${r.source[d.col] === 'figure' ? '<span class="tag">fig</span>' : ''}</td>` : '<td class="n"></td>').join('')}
+      <td>${esc(r.conditions.cocatalyst || '')}</td><td>${esc(r.conditions.sacrificial_agent || '')}</td></tr>`).join('')
+      : `<tr><td colspan="${shown.length + 4}" class="sub">No samples match.</td></tr>`;
+  };
+  $('#s').addEventListener('input', render); $('#p').addEventListener('change', render); render();
+
+  $('#funnel').textContent = `${meta.candidates} candidates, ${meta.relevant} judged relevant, ${meta.full_texts} full texts processed (snapshot ${meta.snapshot})`;
+  $('#foot').innerHTML = `Data built ${esc(meta.built)}. Values are as reported or read; reaction conditions differ between papers, so H₂ rates are not directly comparable across them.`;
+}).catch(err => {
+  $('#certs').innerHTML = `<div class="cert"><div class="lab">The data could not be loaded (${esc(err.message)}).</div></div>`;
+});
+}
+</script>
+</body>
+</html>
