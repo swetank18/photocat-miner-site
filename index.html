@@ -91,7 +91,7 @@ footer{color:var(--muted);font-size:14px}
 <section class="band"><div class="wrap">
   <div class="panel">
     <h2>Accuracy by quantity</h2>
-    <p class="sub">Share of direct readings within 5% of the source data, with the median relative error. Rows with fewer than five values are greyed.</p>
+    <p class="sub">Share of direct readings within 5% of the source data, with the median relative error. Rows with fewer than five values are greyed. <sup>†</sup>Scored against the value the authors state, see below.</p>
     <div class="rows" id="acc"></div>
   </div>
 
@@ -115,9 +115,10 @@ footer{color:var(--muted);font-size:14px}
     </div>
     <div class="panel">
       <h2>Where the reader is weak</h2>
-      <p><b>Flat-band potentials from Mott–Schottky plots</b> are the least reliable (median error about 13%). The tangent intercept is sensitive to which part of the curve is fitted, and values near 0 V inflate relative error. Pixel-level refinement makes these worse, not better.</p>
+      <p><b>Photocurrent plateaus and surface photovoltage</b> are the weakest direct readings: about half land within 5%. Plateau heights on noisy on/off traces are read less consistently than peaks or bars.</p>
       <p><b>Small values on tall axes</b> cause the largest single errors: a bar of 0.15 read as 1.0 is a small slip in axis terms but a large relative one.</p>
       <p><b>Printed numbers</b> on figures agree with the source data <span id="printed"></span>.</p>
+      <p><b>Flat-band potentials<sup>†</sup></b> come from a tangent the authors draw by hand, and the source data holds only the curve. A standard tangent fit on the authors' own data lands a median <span id="audit"></span> from the value they report, so these readings are scored against the stated value (quoted from each paper's text). Re-deriving the intercept from a read curve, especially after pixel refinement, is not reliable.</p>
       <p class="note">Curve-derived quantities (band gap from a Tauc fit, rates from time courses) are computed with the same code on the read curve and on the source data, so the comparison isolates the reading.</p>
     </div>
   </div>
@@ -161,7 +162,7 @@ const QLAB = {};
 Promise.all(['accuracy', 'samples', 'meta'].map(n => fetch(`data/${n}.json`).then(r => r.json()))).then(([acc, sam, meta]) => {
   acc.by_quantity.forEach(b => QLAB[b.quantity] = b.label);
   $('#certs').innerHTML = [
-    [pct(acc.within5), `of ${acc.n_values} figure readings within 5% of source data`],
+    [pct(acc.within5), `of ${acc.n_values} figure readings within 5% of the authors' values`],
     [pct(acc.median_rel, 1), 'median relative error'],
     [acc.n_papers, 'papers with published source data used as the answer key'],
     [sam.n_samples, `samples from ${sam.papers.length} papers in the dataset`],
@@ -170,11 +171,12 @@ Promise.all(['accuracy', 'samples', 'meta'].map(n => fetch(`data/${n}.json`).the
   $('#acc').innerHTML = `<div class="row head"><span>Quantity</span><span class="bar">Within 5%</span><span class="num">Values</span><span class="num">Median error</span></div>` +
     acc.by_quantity.map(b => {
       const w = pct(b.within5);
-      return `<div class="row${b.n < 5 ? ' few' : ''}"><span>${esc(b.label)}</span>
+      return `<div class="row${b.n < 5 ? ' few' : ''}"><span>${esc(b.label)}${b.stated ? '<sup>†</sup>' : ''}</span>
         <div class="track${b.within5 > 0.82 ? ' wide' : ''}" style="--w:${w}"><div class="fill" style="width:${w}"></div><span class="pct">${w}</span></div>
         <span class="num">${b.n}</span><span class="num">${pct(b.median_rel, 1)}</span></div>`;
     }).join('');
   $('#printed').textContent = `in ${pct(acc.printed.within5)} of ${acc.printed.n} cases (within 5%)`;
+  $('#audit').textContent = `${pct(acc.stated_audit.median_rel)} (up to ${pct(acc.stated_audit.max_rel)})`;
 
   // ---- parity plot
   const qs = [...new Set(acc.points.map(p => p.q))].sort((a, b) => (QLAB[a] || a).localeCompare(QLAB[b] || b));
